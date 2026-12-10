@@ -1,0 +1,21 @@
+#!/bin/bash -e
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Karol Dudek <karoiz@sli.pl>
+#
+# Create OpenWrt images for several routers, stops at the first error.
+
+if [ "$#" = 0 ]
+then
+  echo "Usage $0 router|pattern ... e.g:"
+  echo "  $0 group.*                - generate images for all routers of the group"
+  echo "  $0 group.mars group.pluto - generate images for selected routers"
+  exit 1
+fi
+
+cd "$(dirname "$0")"
+
+for ROUTER in "$@"
+do
+  echo "=== $ROUTER"
+  ./create_image "$ROUTER"
+done

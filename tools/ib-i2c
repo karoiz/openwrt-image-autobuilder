@@ -1,0 +1,245 @@
+#!/bin/bash -e
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Karol Dudek <karoiz@sli.pl>
+#
+# Add an I2C bus to the kernel of an unpacked OpenWrt ImageBuilder.
+# The device tree itself is modified by dtb_i2c.py.
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+
+######################################################
+
+usage()
+{
+  cat <<'EOF'
+Add an I2C bus to the kernel of an unpacked OpenWrt ImageBuilder, so that
+"make image" produces an image with /dev/i2c-N. Meant to be called from
+create_image between unpacking the ImageBuilder and "make image".
+
+Usage:
+  ib-i2c patch  <imagebuilder-dir> <profile>
+  ib-i2c verify <image>
+  ib-i2c list   <imagebuilder-dir> <profile>   show GPIO/I2C controllers of the device
+
+Settings come from the environment (normally from the router's config):
+  I2C_GPIO="SDA,SCL"        bit-banged bus on these GPIOs, e.g. "1,17"
+  I2C_ENABLE="i2c@b00"      or: enable an existing, disabled I2C controller
+  I2C_DELAY=5               i2c-gpio half period in us (default 5, about 100 kHz)
+  I2C_GPIO_CONTROLLER=...   GPIO controller node if the device has several
+  I2C_JTAG_DISABLE=1        ath79: turn JTAG off, if I2C_GPIO uses its pins
+EOF
+}
+
+######################################################
+
+error()
+{
+  echo "$(basename "$0"): error: $*" >&2
+  exit 1
+}
+
+######################################################
+
+dtb_i2c()
+{
+  python3 "$HERE/dtb_i2c.py" "$@"
+}
+
+######################################################
+
+# translate the I2C_* settings to options of dtb_i2c.py, set OPTS
+set_options()
+{
+  OPTS=()
+
+  if [ -n "$I2C_ENABLE" ] && [ -n "$I2C_GPIO" ]
+  then
+    error "set either I2C_GPIO or I2C_ENABLE, not both"
+  fi
+
+  if [ -z "$I2C_ENABLE" ] && [ -z "$I2C_GPIO" ]
+  then
+    error "neither I2C_GPIO nor I2C_ENABLE is set"
+  fi
+
+  if [ -n "$I2C_ENABLE" ] && [ "$I2C_JTAG_DISABLE" = 1 ]
+  then
+    error "I2C_JTAG_DISABLE works only with I2C_GPIO"
+  fi
+
+  # existing controller
+  if [ -n "$I2C_ENABLE" ]
+  then
+    OPTS+=(--enable "$I2C_ENABLE")
+    return 0
+  fi
+
+  # bit-banged bus on GPIOs
+  if [[ "$I2C_GPIO" != *,* ]]
+  then
+    error "I2C_GPIO must be \"SDA,SCL\", got \"$I2C_GPIO\""
+  fi
+
+  OPTS+=(--sda "${I2C_GPIO%%,*}")
+  OPTS+=(--scl "${I2C_GPIO##*,}")
+  OPTS+=(--delay "${I2C_DELAY:-5}")
+
+  if [ -n "$I2C_GPIO_CONTROLLER" ]
+  then
+    OPTS+=(--gpio-controller "$I2C_GPIO_CONTROLLER")
+  fi
+
+  if [ "$I2C_JTAG_DISABLE" = 1 ]
+  then
+    OPTS+=(--jtag-disable)
+  fi
+}
+
+######################################################
+
+# find kernels and device trees of the profile, set KERNELS and DTBS
+find_files()
+{
+  IB=$1
+  PROFILE=$2
+
+  if [ ! -d "$IB/build_dir" ]
+  then
+    error "$IB is not an unpacked ImageBuilder"
+  fi
+
+  # DTB file names follow DEVICE_DTS, which usually ends with the model,
+  # i.e. the part of the profile after the vendor
+  MODEL=${PROFILE#*_}
+
+  mapfile -t KERNELS < <(find "$IB/build_dir" -type f -name "$PROFILE-kernel.bin")
+  mapfile -t DTBS < <(find "$IB/build_dir" -type f -name "image-*$MODEL.dtb")
+
+  if [ "${#KERNELS[@]}" = 0 ] && [ "${#DTBS[@]}" = 0 ]
+  then
+    echo "Kernel directories in the ImageBuilder:" >&2
+    find "$IB/build_dir" -maxdepth 2 -type d -name 'linux-*' -exec ls -la {} \; >&2 || true
+    error "neither $PROFILE-kernel.bin nor a matching image-*.dtb found"
+  fi
+
+  skip_gzip_kernels
+}
+
+######################################################
+
+# A kernel which is just gzip has no device tree inside. "make image" joins it
+# with image-*.dtb later (e.g. sysupgrade.itb of mediatek), so only the .dtb
+# has to be patched.
+skip_gzip_kernels()
+{
+  ALL=("${KERNELS[@]}")
+  KERNELS=()
+
+  for FILE in "${ALL[@]}"
+  do
+    if [ "$(head -c 2 "$FILE" | od -An -tx1 | tr -d ' \n')" != 1f8b ]
+    then
+      KERNELS+=("$FILE")
+    fi
+  done
+
+  if [ "${#KERNELS[@]}" = 0 ] && [ "${#DTBS[@]}" = 0 ]
+  then
+    error "the kernel has no device tree inside and there is no image-*$MODEL.dtb"
+  fi
+}
+
+######################################################
+
+# keep the original file, so patching can be repeated
+backup()
+{
+  if [ ! -f "$1.orig" ]
+  then
+    cp -p "$1" "$1.orig"
+  fi
+}
+
+######################################################
+
+patch()
+{
+  IB=$1
+  PROFILE=$2
+
+  set_options
+  find_files "$IB" "$PROFILE"
+
+  for FILE in "${KERNELS[@]}"
+  do
+    echo "ib-i2c: patching kernel $(basename "$FILE")"
+    backup "$FILE"
+    dtb_i2c patch-kernel "$FILE.orig" "$FILE" --lzma "$IB/staging_dir/host/bin/lzma" "${OPTS[@]}"
+  done
+
+  for FILE in "${DTBS[@]}"
+  do
+    echo "ib-i2c: patching device tree $(basename "$FILE")"
+    backup "$FILE"
+    dtb_i2c patch-dtb "$FILE.orig" "$FILE" "${OPTS[@]}"
+  done
+}
+
+######################################################
+
+# check that the bus is present in the created image
+verify()
+{
+  IMAGE=$1
+
+  OPTS=()
+  if [ -n "$I2C_ENABLE" ]
+  then
+    OPTS+=(--enable "$I2C_ENABLE")
+  fi
+
+  RESULT=0
+  dtb_i2c verify "$IMAGE" "${OPTS[@]}" || RESULT=$?
+
+  # exit codes of dtb_i2c.py verify
+  case "$RESULT" in
+    0)
+      ;;
+    2)
+      error "$IMAGE has no I2C bus; the ImageBuilder probably built it" \
+            "from files ib-i2c did not patch"
+      ;;
+    *)
+      error "cannot check if $IMAGE has the I2C bus, see the error above"
+      ;;
+  esac
+}
+
+######################################################
+
+list()
+{
+  find_files "$1" "$2"
+
+  # one file is enough, preferably a kernel
+  FILES=("${KERNELS[@]}" "${DTBS[@]}")
+  dtb_i2c list "${FILES[0]}"
+}
+
+######################################################
+
+case "$1:$#" in
+  patch:3)
+    patch "$2" "$3"
+    ;;
+  verify:2)
+    verify "$2"
+    ;;
+  list:3)
+    list "$2" "$3"
+    ;;
+  *)
+    usage
+    exit 1
+    ;;
+esac

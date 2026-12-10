@@ -1,0 +1,195 @@
+#!/bin/bash -e
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Karol Dudek <karoiz@sli.pl>
+#
+# Create an OpenWrt image for one router, with its configuration baked in.
+#
+# Every router has its own directory:
+#   <router>/config   settings described below
+#   <router>/files/   files copied to the root of the router's file system
+#
+# Settings in <router>/config, required:
+#   TARGET=ath79                    OpenWrt target
+#   SUBTARGET=generic               OpenWrt subtarget
+#   PROFILE=glinet_gl-x750          device profile
+#
+# optional:
+#   PACKAGES="luci -ppp"            packages to add, or to remove with "-"
+#   RELEASE=25.12.6                 OpenWrt release for this router
+#   IMAGE_SUFFIX=...                end of the image file name, to choose another
+#                                   image than tools/find_image.py does, e.g.
+#                                   ext4-combined.img.gz
+#   I2C_GPIO="1,17"                 additional I2C bus on GPIOs SDA,SCL, for other
+#                                   I2C_... settings see tools/ib-i2c
+
+# default OpenWrt release
+RELEASE=${RELEASE:-25.12.6}
+
+# packages installed on every router
+PACKAGES_BASE="nano bind-host iperf3 mtr nmap screen"
+
+######################################################
+
+error()
+{
+  echo "$(basename "$0"): error: $*" >&2
+  exit 1
+}
+
+######################################################
+
+# true if the router needs an additional I2C bus
+i2c_enabled()
+{
+  [ -n "$I2C_GPIO$I2C_ENABLE" ]
+}
+
+######################################################
+
+load_config()
+{
+  if [ ! -f "$DIR/$ROUTER/config" ]
+  then
+    error "$ROUTER/config not found"
+  fi
+
+  source "$DIR/$ROUTER/config"
+
+  for NAME in TARGET SUBTARGET PROFILE
+  do
+    if [ -z "${!NAME}" ]
+    then
+      error "$NAME is not set in $ROUTER/config"
+    fi
+  done
+
+  # settings for tools/ib-i2c
+  export I2C_GPIO I2C_ENABLE I2C_DELAY I2C_GPIO_CONTROLLER I2C_JTAG_DISABLE
+}
+
+######################################################
+
+# download and unpack the ImageBuilder, then enter its directory
+prepare_imagebuilder()
+{
+  URL=https://downloads.openwrt.org/releases/$RELEASE/targets/$TARGET/$SUBTARGET
+  IB_FILE=openwrt-imagebuilder-$RELEASE-$TARGET-$SUBTARGET.Linux-x86_64.tar.zst
+
+  mkdir -p "$WORKDIR"
+  cd "$WORKDIR"
+
+  # the final name appears only after a complete download
+  if [ ! -s "$IB_FILE" ]
+  then
+    wget -O "$IB_FILE.part" "$URL/$IB_FILE"
+    mv "$IB_FILE.part" "$IB_FILE"
+  fi
+
+  # fresh copy for every router, so nothing carries over from the previous one
+  rm -rf ib
+  mkdir ib
+  if ! tar -C ib -xf "$IB_FILE"
+  then
+    error "cannot unpack $IB_FILE (disk full? zstd not installed?)," \
+          "if the file is broken, delete it and run again: $WORKDIR/$IB_FILE"
+  fi
+  cd ib/*/
+}
+
+######################################################
+
+# add an I2C bus to the device tree of the kernel
+patch_i2c()
+{
+  "$DIR/tools/ib-i2c" patch . "$PROFILE"
+
+  # a bus on GPIOs needs a driver
+  if [ -n "$I2C_GPIO" ]
+  then
+    PACKAGES="$PACKAGES kmod-i2c-gpio"
+  fi
+}
+
+######################################################
+
+# find the created image, set IMAGE and IMAGE_EXT
+find_image()
+{
+  BINDIR=bin/targets/$TARGET/$SUBTARGET
+
+  # image chosen in the config
+  if [ -n "$IMAGE_SUFFIX" ]
+  then
+    for FILE in "$BINDIR"/*-"$PROFILE"-"$IMAGE_SUFFIX"
+    do
+      if [ -f "$FILE" ]
+      then
+        IMAGE=$FILE
+        IMAGE_EXT=${IMAGE_SUFFIX#*.}
+        return 0
+      fi
+    done
+
+    ls "$BINDIR" >&2 || true
+    error "no image *-$PROFILE-$IMAGE_SUFFIX, created files are listed above"
+  fi
+
+  if ! FOUND=$(python3 "$DIR/tools/find_image.py" "$BINDIR" "$PROFILE")
+  then
+    exit 1
+  fi
+
+  IMAGE=$BINDIR/${FOUND% *}
+  IMAGE_EXT=${FOUND##* }
+}
+
+######################################################
+
+create_image()
+{
+  # remove the old image, so it is not taken for a new one if something fails
+  rm -f "$IMAGEDIR/$ROUTER-$RELEASE".*
+
+  prepare_imagebuilder
+
+  cp -R "$DIR/$ROUTER/files" files
+
+  if i2c_enabled
+  then
+    patch_i2c
+  fi
+
+  make image FILES="files" PROFILE="$PROFILE" PACKAGES="$PACKAGES_BASE $PACKAGES"
+
+  find_image
+
+  if i2c_enabled
+  then
+    "$DIR/tools/ib-i2c" verify "$IMAGE"
+  fi
+
+  mkdir -p "$IMAGEDIR"
+  cp "$IMAGE" "$IMAGEDIR/$ROUTER-$RELEASE.$IMAGE_EXT"
+  echo "image created: $IMAGEDIR/$ROUTER-$RELEASE.$IMAGE_EXT"
+}
+
+######################################################
+
+if [ "$#" != 1 ]
+then
+  echo "Usage $0 router e.g:"
+  echo "  $0 group.router1   - generate image for router"
+  exit 1
+fi
+
+cd "$(dirname "$0")"
+DIR=$(pwd)
+
+WORKDIR="$DIR/work"
+IMAGEDIR="$DIR/image"
+
+# remove "/" from the end of the name (added by Tab completion)
+ROUTER=${1%/}
+
+load_config
+create_image

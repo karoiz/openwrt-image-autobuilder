@@ -1,0 +1,10 @@
+# Scripts run on Linux and files/ ends up on the router: always LF, also on Windows
+* text=auto eol=lf
+
+# Binary files: never convert
+*.bin   binary
+*.dtb   binary
+*.ipk   binary
+*.apk   binary
+*.gz    binary
+*.zst   binary
