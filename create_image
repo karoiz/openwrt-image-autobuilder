@@ -6,7 +6,7 @@
 #
 # Every router has its own directory:
 #   <router>/config   settings described below
-#   <router>/files/   files copied to the root of the router's file system
+#   <router>/files/   files copied to the root of the router's file system (optional)
 #
 # Settings in <router>/config, required:
 #   TARGET=ath79                    OpenWrt target
@@ -152,14 +152,12 @@ create_image()
 
   prepare_imagebuilder
 
-  cp -R "$DIR/$ROUTER/files" files
-
   if i2c_enabled
   then
     patch_i2c
   fi
 
-  make image FILES="files" PROFILE="$PROFILE" PACKAGES="$PACKAGES_BASE $PACKAGES"
+  make FILES="$DIR/$ROUTER/files" image PROFILE="$PROFILE" PACKAGES="$PACKAGES_BASE $PACKAGES"
 
   find_image
 
