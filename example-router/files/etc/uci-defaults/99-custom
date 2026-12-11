@@ -1,0 +1,28 @@
+uci set system.@system[0].hostname='livingroom'
+uci set system.@system[0].zonename='Europe/Warsaw'
+uci set system.@system[0].timezone='CET-1CEST,M3.5.0,M10.5.0/3'
+
+# address of the router
+uci set network.lan.ipaddr='192.168.20.1/24'
+
+# Wi-Fi
+uci set wireless.radio0.channel='11'
+uci set wireless.radio0.country='PL'
+uci set wireless.radio0.htmode='HT20'
+uci set wireless.radio0.disabled='0'
+
+uci set wireless.default_radio0.ssid='myssid'
+uci set wireless.default_radio0.key='StrongPassword'
+uci set wireless.default_radio0.encryption='psk2'
+uci set wireless.default_radio0.disabled='0'
+
+# allow SSH from the Internet, only from this address
+uci set firewall.ssh_wan='rule'
+uci set firewall.ssh_wan.name='Allow-SSH-WAN'
+uci set firewall.ssh_wan.src='wan'
+uci set firewall.ssh_wan.src_ip='203.0.113.10'
+uci set firewall.ssh_wan.proto='tcp'
+uci set firewall.ssh_wan.dest_port='22'
+uci set firewall.ssh_wan.target='ACCEPT'
+
+uci commit

@@ -1,0 +1,7 @@
+TARGET=ath79
+SUBTARGET=generic
+PROFILE=glinet_gl-ar150
+PACKAGES="luci"
+
+# optional: I2C bus, SDA on GPIO1 and SCL on GPIO17
+#I2C_GPIO="1,17"

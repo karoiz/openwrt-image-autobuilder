@@ -31,6 +31,12 @@ sudo apt install make perl python3 rsync unzip wget gawk file zstd
    mkdir home.livingroom
    ```
 
+   Or copy the example, which has the files from the next steps:
+
+   ```sh
+   cp -r example-router home.livingroom
+   ```
+
 3. Create `home.livingroom/config`:
 
    ```sh
@@ -199,6 +205,7 @@ well.
 | `tools/dtb_i2c.py` | modifies the device tree in the kernel |
 | `common.conf` | settings for all routers |
 | `common-example.conf` | example of `common.conf` |
+| `example-router/` | example of the settings and files of a router |
 | `<router>/` | settings and files of a router |
 | `work/` | downloaded ImageBuilders |
 | `image/` | created images |

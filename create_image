@@ -4,16 +4,19 @@
 #
 # Create an OpenWrt image for one router, with its configuration baked in.
 #
-# Settings for all routers are in common.conf, see common-example.conf.
+# Settings are read from two files:
+#   common.conf       base settings for all routers, see common-example.conf
+#   <router>/config   settings of one router, described below; they take
+#                     precedence over common.conf
 #
 # Every router has its own directory:
-#   <router>/config   settings described below
+#   <router>/config   settings of the router
 #   <router>/files/   files copied to the root of the router's file system (optional)
 #
 # Settings in <router>/config, required:
 #   TARGET=ath79                    OpenWrt target
 #   SUBTARGET=generic               OpenWrt subtarget
-#   PROFILE=glinet_gl-x750          device profile
+#   PROFILE=glinet_gl-ar150         device profile
 #
 # optional:
 #   PACKAGES="luci -ppp"            packages to add, or to remove with "-"
