@@ -7,8 +7,10 @@
 if [ "$#" = 0 ]
 then
   echo "Usage $0 router|pattern ... e.g:"
-  echo "  $0 group.*                - generate images for all routers of the group"
-  echo "  $0 group.mars group.pluto - generate images for selected routers"
+  echo "  $0 routers/group.*"
+  echo "      generate images for all routers of the group"
+  echo "  $0 routers/group.mars routers/group.pluto"
+  echo "      generate images for selected routers"
   exit 1
 fi
 

@@ -5,15 +5,17 @@
 # Create an OpenWrt image for one router, with its configuration baked in.
 #
 # Settings are read from two files:
-#   common.conf       base settings for all routers, see common-example.conf
-#   <router>/config   settings of one router, described below; they take
-#                     precedence over common.conf
+#   common.conf               base settings for all routers, see
+#                             common-example.conf
+#   routers/<router>/config   settings of one router, described below; they
+#                             take precedence over common.conf
 #
-# Every router has its own directory:
-#   <router>/config   settings of the router
-#   <router>/files/   files copied to the root of the router's file system (optional)
+# Every router has its own directory in routers/:
+#   <router>/config           settings of the router
+#   <router>/files/           files copied to the root of the router's file
+#                             system (optional)
 #
-# Settings in <router>/config, required:
+# Settings in routers/<router>/config, required:
 #   TARGET=ath79                    OpenWrt target
 #   SUBTARGET=generic               OpenWrt subtarget
 #   PROFILE=glinet_gl-ar150         device profile
@@ -24,8 +26,8 @@
 #   IMAGE_SUFFIX=...                end of the image file name, to choose another
 #                                   image than tools/find_image.py does, e.g.
 #                                   ext4-combined.img.gz
-#   I2C_GPIO="1,17"                 additional I2C bus on GPIOs SDA,SCL, for other
-#                                   I2C_... settings see tools/ib-i2c
+#   I2C_GPIO="1,17"                 additional I2C bus on GPIOs SDA,SCL, for
+#                                   other I2C_... settings see docs/i2c.md
 
 ######################################################
 
@@ -55,24 +57,24 @@ load_config()
 
   source "$DIR/common.conf"
 
-  if [ ! -f "$DIR/$ROUTER/config" ]
+  if [ ! -f "$DIR/routers/$ROUTER/config" ]
   then
-    error "$ROUTER/config not found"
+    error "routers/$ROUTER/config not found"
   fi
 
-  source "$DIR/$ROUTER/config"
+  source "$DIR/routers/$ROUTER/config"
 
   for NAME in TARGET SUBTARGET PROFILE
   do
     if [ -z "${!NAME}" ]
     then
-      error "$NAME is not set in $ROUTER/config"
+      error "$NAME is not set in routers/$ROUTER/config"
     fi
   done
 
   if [ -z "$RELEASE" ]
   then
-    error "RELEASE is not set in common.conf nor in $ROUTER/config"
+    error "RELEASE is not set in common.conf nor in routers/$ROUTER/config"
   fi
 
   # settings for tools/ib-i2c
@@ -169,7 +171,7 @@ create_image()
     patch_i2c
   fi
 
-  make FILES="$DIR/$ROUTER/files" image PROFILE="$PROFILE" PACKAGES="$PACKAGES_BASE $PACKAGES"
+  make FILES="$DIR/routers/$ROUTER/files" image PROFILE="$PROFILE" PACKAGES="$PACKAGES_BASE $PACKAGES"
 
   find_image
 
@@ -188,7 +190,7 @@ create_image()
 if [ "$#" != 1 ]
 then
   echo "Usage $0 router e.g:"
-  echo "  $0 group.router1   - generate image for router"
+  echo "  $0 home.livingroom   - generate image for routers/home.livingroom"
   exit 1
 fi
 
@@ -198,8 +200,10 @@ DIR=$(pwd)
 WORKDIR="$DIR/work"
 IMAGEDIR="$DIR/image"
 
-# remove "/" from the end of the name (added by Tab completion)
+# the name may be given as routers/<router>/ (Tab completion)
 ROUTER=${1%/}
+ROUTER=${ROUTER#./}
+ROUTER=${ROUTER#routers/}
 
 load_config
 create_image

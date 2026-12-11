@@ -28,16 +28,16 @@ sudo apt install make perl python3 rsync unzip wget gawk file zstd
 2. Create a directory for the router:
 
    ```sh
-   mkdir home.livingroom
+   mkdir routers/home.livingroom
    ```
 
    Or copy the example, which has the files from the next steps:
 
    ```sh
-   cp -r example-router home.livingroom
+   cp -r routers/example-router routers/home.livingroom
    ```
 
-3. Create `home.livingroom/config`:
+3. Create or adjust `routers/home.livingroom/config`:
 
    ```sh
    TARGET=ath79
@@ -55,8 +55,8 @@ sudo apt install make perl python3 rsync unzip wget gawk file zstd
    values: `"target": "ath79/generic"` is the target and subtarget, and
    `"board_name": "glinet,gl-ar150"` is usually the profile, with `_` instead of `,`.
 
-4. Optionally, put files for the router in `home.livingroom/files`. They are copied
-   to the root of its file system, for example:
+4. Optionally, put files for the router in `routers/home.livingroom/files`.
+   They are copied to the root of its file system, for example:
 
    - `files/etc/uci-defaults/99-custom`: a script that configures the router on the
      first boot,
@@ -109,8 +109,8 @@ on the device.
 
 ## Router settings
 
-Settings in `<router>/config`. The file is a shell script, so there are no spaces
-around `=`.
+Settings in `routers/<router>/config`. The file is a shell script, so there are
+no spaces around `=`.
 
 | Setting | Required | Meaning |
 |---|---|---|
@@ -146,11 +146,12 @@ Give the routers of one group a common beginning of the name, e.g.
 `home.livingroom` and `home.attic`. Then, in the directory of the project:
 
 ```sh
-./create_group home.*                    # the whole group
-./create_group home.livingroom home.attic  # selected routers
+./create_group routers/home.*                              # the whole group
+./create_group routers/home.livingroom routers/home.attic  # selected routers
 ```
 
-It stops at the first error.
+It stops at the first error. `./create_group routers/*` builds all routers,
+including the example, which has a sample Wi-Fi password.
 
 ## Flashing
 
@@ -182,12 +183,15 @@ well.
   any time, they will be downloaded again.
 - **Old images:** building again replaces the image of the same router and
   release.
+- **One build at a time:** all routers use the same ImageBuilder directory in
+  `work/`, so two builds running at once would break each other.
 
 ## Troubleshooting
 
 | Message | What to do |
 |---|---|
 | `common.conf not found` | copy `common-example.conf` to `common.conf` |
+| `routers/<router>/config not found` | check the name of the router, its directory has to be in `routers/` |
 | `... is not set in ...` | add the missing setting |
 | `wget: ... 404 Not Found` | check `TARGET`, `SUBTARGET` and `RELEASE` |
 | `cannot unpack ...` | install `zstd`, check the free disk space, or delete the broken file from `work/` |
@@ -205,8 +209,8 @@ well.
 | `tools/dtb_i2c.py` | modifies the device tree in the kernel |
 | `common.conf` | settings for all routers |
 | `common-example.conf` | example of `common.conf` |
-| `example-router/` | example of the settings and files of a router |
-| `<router>/` | settings and files of a router |
+| `routers/<router>/` | settings and files of a router |
+| `routers/example-router/` | example of the settings and files of a router |
 | `work/` | downloaded ImageBuilders |
 | `image/` | created images |
 

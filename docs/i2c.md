@@ -15,7 +15,7 @@ kernel stays the same, so official kernel modules still work.
 
 1. Find two free GPIOs, see [Choosing the pins](#choosing-the-pins).
 
-2. Add to `<router>/config`:
+2. Add to `routers/<router>/config`:
 
    ```sh
    I2C_GPIO="1,17"                  # SDA, SCL
@@ -39,7 +39,7 @@ already have them.
 
 ## Settings
 
-Settings in `<router>/config`. Set either `I2C_GPIO` or `I2C_ENABLE`.
+Settings in `routers/<router>/config`. Set either `I2C_GPIO` or `I2C_ENABLE`.
 
 | Setting | Meaning |
 |---|---|
@@ -114,6 +114,7 @@ router.
 | Message | What to do |
 |---|---|
 | `GPIO already used in the device tree` | choose another GPIO |
+| `node /i2c ... already exists` | the device already has an I2C bus in its device tree (e.g. GL-AR300M); remove `I2C_GPIO`, add `kmod-i2c-gpio` to `PACKAGES` and use that bus |
 | `several GPIO controllers` | set `I2C_GPIO_CONTROLLER` to one of the listed |
 | `no pinmux_jtag_disable_pins` | JTAG cannot be turned off on this device, remove `I2C_JTAG_DISABLE` or use other pins |
 | `unknown kernel layout` and other errors about the kernel | the device is not supported |
@@ -126,7 +127,8 @@ router.
 
 | Problem | What to check |
 |---|---|
-| no `/dev/i2c-*` | `dmesg \| grep -i i2c` and `lsmod \| grep i2c` |
+| no `/dev/i2c-*` | `dmesg \| grep -i i2c` and `ls /sys/bus/i2c/devices/` |
+| `lsmod` shows no I2C modules | normal if the drivers are built into the kernel, as on ath79 |
 | `i2cdetect` finds nothing | wiring, pull-ups, SDA and SCL swapped, JTAG or other function of the pins |
 | errors while reading | slower bus, e.g. `I2C_DELAY=20` |
 

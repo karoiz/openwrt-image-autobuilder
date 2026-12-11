@@ -2,5 +2,9 @@
 /image/
 /common.conf
 
+# own routers, only the example is in the repository
+/routers/*
+!/routers/example-router/
+
 __pycache__/
 *.pyc

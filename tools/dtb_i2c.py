@@ -484,8 +484,8 @@ def check_node_name_free(fdt, node_name):
     if node is None:
         return
     if b"i2c-gpio" in get_compatible(node):
-        raise FdtError(f"node /{node_name} with i2c-gpio already exists "
-                       "(already patched?)")
+        raise FdtError(f"node /{node_name} with i2c-gpio already exists, the "
+                       "device probably has an I2C bus already")
     raise FdtError(f"node /{node_name} already exists")
 
 
