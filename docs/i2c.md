@@ -7,8 +7,9 @@ OpenWrt needs the bus described in the device tree, which normally means compili
 the firmware. These scripts add it to the official kernel instead. The code of the
 kernel stays the same, so official kernel modules still work.
 
-> **Warning:** this was tested only with simulated images so far. Flash the first
-> image on a router that you know how to recover.
+> **Tested on:** GL.iNet GL-AR150 and 8devices Lima (both ath79), the latter with
+> `I2C_JTAG_DISABLE`. Other targets were tested only with simulated images, so
+> flash the first image on a router that you know how to recover.
 
 ## Quick start
 
@@ -75,6 +76,7 @@ On ath79, some GPIOs work as JTAG until it is turned off:
 |---|---|
 | AR724x, AR933x | GPIO6 to GPIO8 |
 | AR934x | GPIO0 to GPIO3 |
+| QCA953x, QCA4531 | GPIO1 and GPIO2 confirmed (8devices Lima) |
 
 More in the [OpenWrt documentation](https://openwrt.org/docs/guide-user/hardware/turnoff.jtag.to.gpio).
 

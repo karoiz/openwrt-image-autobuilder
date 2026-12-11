@@ -19,13 +19,19 @@ sudo apt install make perl python3 rsync unzip wget gawk file zstd
 
 ## Quick start
 
-1. Create a directory for the router:
+1. Create the settings for all routers, and adjust them if needed:
+
+   ```sh
+   cp common-example.conf common.conf
+   ```
+
+2. Create a directory for the router:
 
    ```sh
    mkdir home.livingroom
    ```
 
-2. Create `home.livingroom/config`:
+3. Create `home.livingroom/config`:
 
    ```sh
    TARGET=ath79
@@ -43,7 +49,7 @@ sudo apt install make perl python3 rsync unzip wget gawk file zstd
    values: `"target": "ath79/generic"` is the target and subtarget, and
    `"board_name": "glinet,gl-ar150"` is usually the profile, with `_` instead of `,`.
 
-3. Optionally, put files for the router in `home.livingroom/files`. They are copied
+4. Optionally, put files for the router in `home.livingroom/files`. They are copied
    to the root of its file system, for example:
 
    - `files/etc/uci-defaults/99-custom`: a script that configures the router on the
@@ -86,7 +92,7 @@ sudo apt install make perl python3 rsync unzip wget gawk file zstd
    Unlike a complete file from `/etc/config`, the script changes only the settings
    that you need and leaves the defaults of OpenWrt for the rest.
 
-4. Build the image:
+5. Build the image:
 
    ```sh
    ./create_image home.livingroom
@@ -110,14 +116,22 @@ around `=`.
 | `IMAGE_SUFFIX` | | end of the image file name, to choose another image than the automatic one, e.g. `ext4-combined.img.gz` |
 | `I2C_...` | | additional I2C bus, see [docs/i2c.md](docs/i2c.md) |
 
-Settings for all routers are at the top of `create_image`:
+Settings for all routers are in `common.conf`:
 
 | Setting | Meaning |
 |---|---|
 | `RELEASE` | default OpenWrt release |
 | `PACKAGES_BASE` | packages installed on every router |
 
-A router can skip a package from `PACKAGES_BASE`, e.g. `PACKAGES="-nmap"`. This
+Keep your own settings there, e.g. a longer list of packages:
+
+```sh
+PACKAGES_BASE="nano bind-host iperf3 mtr nmap screen tcpdump"
+```
+
+The settings of a router take precedence over `common.conf`.
+
+A router can skip a package from `PACKAGES_BASE`, e.g. `PACKAGES="-iperf3"`. This
 helps when the image is too big for a small flash.
 
 ## Building for several routers
@@ -167,10 +181,11 @@ well.
 
 | Message | What to do |
 |---|---|
-| `... is not set in <router>/config` | add the missing setting |
+| `common.conf not found` | copy `common-example.conf` to `common.conf` |
+| `... is not set in ...` | add the missing setting |
 | `wget: ... 404 Not Found` | check `TARGET`, `SUBTARGET` and `RELEASE` |
 | `cannot unpack ...` | install `zstd`, check the free disk space, or delete the broken file from `work/` |
-| `no image created ..., it may be too big` | remove some packages, e.g. `PACKAGES="-nmap"` |
+| `no image created ..., it may be too big` | remove some packages, e.g. `PACKAGES="-iperf3"` |
 | `no installable image found` or `several images` | set `IMAGE_SUFFIX` to the end of one of the listed files |
 
 ## Project files
@@ -182,9 +197,11 @@ well.
 | `tools/find_image.py` | chooses the image among the files made by the ImageBuilder |
 | `tools/ib-i2c` | adds the I2C bus to the ImageBuilder |
 | `tools/dtb_i2c.py` | modifies the device tree in the kernel |
+| `common.conf` | settings for all routers |
+| `common-example.conf` | example of `common.conf` |
 | `<router>/` | settings and files of a router |
-| `work/` | downloaded ImageBuilders, not in Git |
-| `image/` | created images, not in Git |
+| `work/` | downloaded ImageBuilders |
+| `image/` | created images |
 
 ## License
 

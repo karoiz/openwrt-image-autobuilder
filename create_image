@@ -4,6 +4,8 @@
 #
 # Create an OpenWrt image for one router, with its configuration baked in.
 #
+# Settings for all routers are in common.conf, see common-example.conf.
+#
 # Every router has its own directory:
 #   <router>/config   settings described below
 #   <router>/files/   files copied to the root of the router's file system (optional)
@@ -21,12 +23,6 @@
 #                                   ext4-combined.img.gz
 #   I2C_GPIO="1,17"                 additional I2C bus on GPIOs SDA,SCL, for other
 #                                   I2C_... settings see tools/ib-i2c
-
-# default OpenWrt release
-RELEASE=${RELEASE:-25.12.6}
-
-# packages installed on every router
-PACKAGES_BASE="nano bind-host iperf3 mtr nmap screen"
 
 ######################################################
 
@@ -48,6 +44,14 @@ i2c_enabled()
 
 load_config()
 {
+  # settings for all routers
+  if [ ! -f "$DIR/common.conf" ]
+  then
+    error "common.conf not found, copy common-example.conf to common.conf"
+  fi
+
+  source "$DIR/common.conf"
+
   if [ ! -f "$DIR/$ROUTER/config" ]
   then
     error "$ROUTER/config not found"
@@ -62,6 +66,11 @@ load_config()
       error "$NAME is not set in $ROUTER/config"
     fi
   done
+
+  if [ -z "$RELEASE" ]
+  then
+    error "RELEASE is not set in common.conf nor in $ROUTER/config"
+  fi
 
   # settings for tools/ib-i2c
   export I2C_GPIO I2C_ENABLE I2C_DELAY I2C_GPIO_CONTROLLER I2C_JTAG_DISABLE
