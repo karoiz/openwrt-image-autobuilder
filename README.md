@@ -220,6 +220,6 @@ well.
 
 ## License
 
-Copyright (C) 2026 Karol Dudek
-
 [GPL-3.0-or-later](LICENSE)
+
+Copyright (C) 2026 Karol Dudek
