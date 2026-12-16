@@ -150,8 +150,12 @@ Give the routers of one group a common beginning of the name, e.g.
 ./create_group routers/home.livingroom routers/home.attic  # selected routers
 ```
 
-It stops at the first error. `./create_group routers/*` builds all routers,
-including the example, which has a sample Wi-Fi password.
+The `routers/` part may be left out, e.g. `./create_group home.*`. Then the
+script finds the routers itself, also when it is run from another directory.
+
+It checks all the names first and stops at the first error.
+`./create_group routers/*` builds all routers, including the example, which has
+a sample Wi-Fi password.
 
 ## Flashing
 

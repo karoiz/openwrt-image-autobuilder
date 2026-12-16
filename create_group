@@ -18,6 +18,48 @@ EOF
 
 ######################################################
 
+error()
+{
+  echo "$(basename "$0"): error: $*" >&2
+  exit 1
+}
+
+######################################################
+
+# add the routers given by one argument to ROUTERS; a pattern which the shell
+# did not expand (e.g. group.* or one given outside the project) is expanded
+# in routers/
+add_routers()
+{
+  NAME=${1%/}
+  NAME=${NAME#./}
+  NAME=${NAME#routers/}
+
+  if [[ "$NAME" != *[*?[]* ]]
+  then
+    ROUTERS+=("$NAME")
+    return 0
+  fi
+
+  FOUND=0
+  for DIR in routers/$NAME/
+  do
+    if [ -d "$DIR" ]
+    then
+      DIR=${DIR%/}
+      ROUTERS+=("${DIR#routers/}")
+      FOUND=1
+    fi
+  done
+
+  if [ "$FOUND" = 0 ]
+  then
+    error "no router matches $1"
+  fi
+}
+
+######################################################
+
 if [ "$#" = 0 ]
 then
   usage
@@ -26,7 +68,14 @@ fi
 
 cd "$(dirname "$0")"
 
-for ROUTER in "$@"
+# all names first, so that a wrong one stops before anything is built
+ROUTERS=()
+for ARG in "$@"
+do
+  add_routers "$ARG"
+done
+
+for ROUTER in "${ROUTERS[@]}"
 do
   echo "=== $ROUTER"
   ./create_image "$ROUTER"
