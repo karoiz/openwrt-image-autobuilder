@@ -75,7 +75,7 @@ set_options()
   fi
 
   # bit-banged bus on GPIOs
-  if [[ "$I2C_GPIO" != *,* ]]
+  if [[ ! "$I2C_GPIO" =~ ^[0-9]+,[0-9]+$ ]]
   then
     error "I2C_GPIO must be \"SDA,SCL\", got \"$I2C_GPIO\""
   fi
@@ -196,6 +196,9 @@ verify()
   if [ -n "$I2C_ENABLE" ]
   then
     OPTS+=(--enable "$I2C_ENABLE")
+  elif [ -n "$I2C_GPIO" ]
+  then
+    OPTS+=(--sda "${I2C_GPIO%%,*}" --scl "${I2C_GPIO##*,}")
   fi
 
   RESULT=0
@@ -206,8 +209,8 @@ verify()
     0)
       ;;
     2)
-      error "$IMAGE has no I2C bus; the ImageBuilder probably built it" \
-            "from files ib-i2c did not patch"
+      error "$IMAGE has no I2C bus as configured, see above; the" \
+            "ImageBuilder probably built it from files ib-i2c did not patch"
       ;;
     *)
       error "cannot check if $IMAGE has the I2C bus, see the error above"

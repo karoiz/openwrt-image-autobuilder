@@ -102,7 +102,7 @@ Other targets may work if they use the same kernel types. If something is not
 supported, no image is created:
 
 - an unknown kernel type or checksum is refused,
-- the finished image is checked for the I2C bus.
+- the finished image is checked for the I2C bus, on the pins from `I2C_GPIO`.
 
 The check finds out only if the bus is in the image, not if it will work on the
 router.

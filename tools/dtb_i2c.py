@@ -1167,6 +1167,13 @@ def cmd_patch_dtb(args):
     return 0
 
 
+def gpio_pin(node, name):
+    """Return the pin of a GPIO property with one GPIO, None if there is none."""
+    # value of a GPIO property: phandle of the controller, pin, flags
+    numbers = cells(node.prop(name) or b"")
+    return numbers[1] if len(numbers) == 1 + GPIO_CELLS else None
+
+
 def cmd_verify(args):
     """Check that the image has the I2C bus."""
     fdt = read_device_tree(args.image)
@@ -1184,9 +1191,15 @@ def cmd_verify(args):
     if node is None or b"i2c-gpio" not in get_compatible(node):
         info(f"FAIL: no /{args.node} i2c-gpio node in {args.image}")
         return 2
-    # value of a GPIO property: phandle of the controller, pin, flags
-    sda = cells(node.prop("sda-gpios"))[1]
-    scl = cells(node.prop("scl-gpios"))[1]
+    sda = gpio_pin(node, "sda-gpios")
+    scl = gpio_pin(node, "scl-gpios")
+    if sda is None or scl is None:
+        info(f"FAIL: /{args.node} in {args.image} has no sda-gpios or scl-gpios")
+        return 2
+    if args.sda not in (None, sda) or args.scl not in (None, scl):
+        info(f"FAIL: /{args.node} in {args.image} has SDA=GPIO{sda} SCL=GPIO{scl}, "
+             f"expected SDA=GPIO{args.sda} SCL=GPIO{args.scl}")
+        return 2
     info(f"OK: {args.image} has /{args.node} (i2c-gpio) SDA=GPIO{sda} SCL=GPIO{scl}")
     return 0
 
@@ -1306,6 +1319,8 @@ def parse_args():
     command.add_argument("--node", default="i2c")
     command.add_argument("--enable", metavar="NODE",
                          help="check this controller is enabled")
+    command.add_argument("--sda", type=int, help="expected SDA GPIO number")
+    command.add_argument("--scl", type=int, help="expected SCL GPIO number")
     command.set_defaults(func=cmd_verify)
 
     command = commands.add_parser("list")
