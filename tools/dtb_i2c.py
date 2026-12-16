@@ -656,6 +656,17 @@ def lzma_split(data):
     return raw, decompressor.unused_data
 
 
+# Start of an LZMA stream: parameters, dictionary size (a power of 2, from 64 KiB),
+# uncompressed size (64 bits, less than 4 GiB or unknown)
+LZMA_START = re.compile(
+    rb"(?=[\0-\xe0]\0(?:\0[\x01\x02\x04\x08\x10\x20\x40\x80]\0|\0\0[\x01\x02\x04])"
+    rb"(?:.{4}\0{4}|\xff{8}))", re.DOTALL)
+
+
+def is_lzma(data):
+    return LZMA_START.match(data) is not None
+
+
 # values of the -fb option to try, which one is the best depends on the data
 LZMA_WORD_SIZES = [273, 240, 208, 176, 152, 120, 104, 88, 72, 64, 56, 48, 40, 32]
 
@@ -807,21 +818,82 @@ def tplink_md5(data, salt):
 
 
 # ---------------------------------------------------------------------------
+# FIT image
+# ---------------------------------------------------------------------------
+
+def fit_data(data, image):
+    """Return the content of one image of a FIT, also if stored after its tree."""
+    value = image.prop("data")
+    if value is not None:
+        return value
+
+    size = image.prop("data-size")
+    position = image.prop("data-position")
+    offset = image.prop("data-offset")
+    if size is None or (position is None and offset is None):
+        raise FdtError(f"no data of {image.name} in the FIT image")
+    if position is not None:
+        start = cells(position)[0]
+    else:
+        # relative to the end of the FIT tree
+        start = _align4(int.from_bytes(data[4:8], "big")) + cells(offset)[0]
+    return data[start:start + cells(size)[0]]
+
+
+def fit_dtb_node(root):
+    """Return the node of the device tree used by the default configuration."""
+    def get_child(node, name):
+        child = node.child(name)
+        if child is None:
+            raise FdtError(f"no '{name}' in the FIT image")
+        return child
+
+    def first_string(node, name):
+        value = node.prop(name)
+        if value is None:
+            raise FdtError(f"no property '{name}' in the FIT image")
+        return value.split(b"\0")[0].decode("ascii", "replace")
+
+    configurations = get_child(root, "configurations")
+    config = get_child(configurations, first_string(configurations, "default"))
+    # the first one is the device tree, the next ones are overlays
+    return get_child(get_child(root, "images"), first_string(config, "fdt"))
+
+
+FIT_HASHES = {
+    b"crc32\0": lambda data: u32_cells(zlib.crc32(data)),
+    b"md5\0": lambda data: hashlib.md5(data).digest(),
+    b"sha1\0": lambda data: hashlib.sha1(data).digest(),
+    b"sha256\0": lambda data: hashlib.sha256(data).digest(),
+}
+
+
+def fit_hashes(image):
+    """Return a list of (node, value, function) of hashes of an image in a FIT."""
+    result = []
+    for node in image.children:
+        algo = node.prop("algo")
+        if algo not in FIT_HASHES or node.prop("value") is None:
+            raise FdtError(f"unknown {node.name} of {image.name} in the FIT image")
+        result.append((node, node.prop("value"), FIT_HASHES[algo]))
+    return result
+
+
+def check_fit_hashes(image, data):
+    for node, value, function in fit_hashes(image):
+        if function(data) != value:
+            raise FdtError(f"wrong {node.name} of {image.name} in the FIT image")
+
+
+# ---------------------------------------------------------------------------
 # Patching a kernel in any of the supported layouts
 # ---------------------------------------------------------------------------
 
+# start of an ELF file, e.g. the loader of MikroTik
 ELF_MAGIC = b"\x7fELF"
-GZIP_MAGIC = b"\x1f\x8b"
 
-# Start of an LZMA stream: parameters, dictionary size (a power of 2, from 64 KiB),
-# uncompressed size (64 bits, less than 4 GiB or unknown)
-LZMA_START = re.compile(
-    rb"(?=[\0-\xe0]\0(?:\0[\x01\x02\x04\x08\x10\x20\x40\x80]\0|\0\0[\x01\x02\x04])"
-    rb"(?:.{4}\0{4}|\xff{8}))", re.DOTALL)
-
-
-def is_lzma(data):
-    return LZMA_START.match(data) is not None
+# magic number of the uImage started by the lzma-loader
+OKLI_MAGIC = b"OKLI"
 
 
 def split_padding(rest):
@@ -829,6 +901,20 @@ def split_padding(rest):
     if rest[:1] not in (b"\0", b"\xff"):
         return 0
     return len(rest) - len(rest.lstrip(rest[:1]))
+
+
+def find_lzma(data):
+    """Return the position of an LZMA stream with a kernel, None if not found."""
+    for match in LZMA_START.finditer(data):
+        pos = match.start()
+        try:
+            raw, _ = lzma_split(data[pos:])
+        except (FdtError, lzma.LZMAError, EOFError):
+            continue
+        # the kernel itself or a loader with the kernel
+        if split_appended_dtb(raw) is not None or find_lzma(raw) is not None:
+            return pos
+    return None
 
 
 class KernelPatcher:
@@ -974,24 +1060,6 @@ class KernelPatcher:
         return data[:pos] + self.lzma(data[pos:], keep_size=True)
 
 
-# magic number of the uImage started by the lzma-loader
-OKLI_MAGIC = b"OKLI"
-
-
-def find_lzma(data):
-    """Return the position of an LZMA stream with a kernel, None if not found."""
-    for match in LZMA_START.finditer(data):
-        pos = match.start()
-        try:
-            raw, _ = lzma_split(data[pos:])
-        except (FdtError, lzma.LZMAError, EOFError):
-            continue
-        # the kernel itself or a loader with the kernel
-        if split_appended_dtb(raw) is not None or find_lzma(raw) is not None:
-            return pos
-    return None
-
-
 class _Found(Exception):
     """Stops patching when the device tree is found."""
 
@@ -1047,70 +1115,6 @@ def kernel_from_tar(data):
             if member.isfile() and member.name.split("/")[-1] == "kernel":
                 return tar.extractfile(member).read()
     raise FdtError("no kernel in the tar archive")
-
-
-def fit_data(data, image):
-    """Return the content of one image of a FIT, also if stored after its tree."""
-    value = image.prop("data")
-    if value is not None:
-        return value
-
-    size = image.prop("data-size")
-    position = image.prop("data-position")
-    offset = image.prop("data-offset")
-    if size is None or (position is None and offset is None):
-        raise FdtError(f"no data of {image.name} in the FIT image")
-    if position is not None:
-        start = cells(position)[0]
-    else:
-        # relative to the end of the FIT tree
-        start = _align4(int.from_bytes(data[4:8], "big")) + cells(offset)[0]
-    return data[start:start + cells(size)[0]]
-
-
-def fit_dtb_node(root):
-    """Return the node of the device tree used by the default configuration."""
-    def get_child(node, name):
-        child = node.child(name)
-        if child is None:
-            raise FdtError(f"no '{name}' in the FIT image")
-        return child
-
-    def first_string(node, name):
-        value = node.prop(name)
-        if value is None:
-            raise FdtError(f"no property '{name}' in the FIT image")
-        return value.split(b"\0")[0].decode("ascii", "replace")
-
-    configurations = get_child(root, "configurations")
-    config = get_child(configurations, first_string(configurations, "default"))
-    # the first one is the device tree, the next ones are overlays
-    return get_child(get_child(root, "images"), first_string(config, "fdt"))
-
-
-FIT_HASHES = {
-    b"crc32\0": lambda data: u32_cells(zlib.crc32(data)),
-    b"md5\0": lambda data: hashlib.md5(data).digest(),
-    b"sha1\0": lambda data: hashlib.sha1(data).digest(),
-    b"sha256\0": lambda data: hashlib.sha256(data).digest(),
-}
-
-
-def fit_hashes(image):
-    """Return a list of (node, value, function) of hashes of an image in a FIT."""
-    result = []
-    for node in image.children:
-        algo = node.prop("algo")
-        if algo not in FIT_HASHES or node.prop("value") is None:
-            raise FdtError(f"unknown {node.name} of {image.name} in the FIT image")
-        result.append((node, node.prop("value"), FIT_HASHES[algo]))
-    return result
-
-
-def check_fit_hashes(image, data):
-    for node, value, function in fit_hashes(image):
-        if function(data) != value:
-            raise FdtError(f"wrong {node.name} of {image.name} in the FIT image")
 
 
 def read_device_tree(path):
