@@ -4,13 +4,23 @@
 #
 # Create OpenWrt images for several routers, stops at the first error.
 
+######################################################
+
+usage()
+{
+  cat <<'EOF'
+Usage: create_group <router|pattern> ...
+
+  create_group routers/group.*                         - the whole group
+  create_group routers/group.mars routers/group.pluto  - selected routers
+EOF
+}
+
+######################################################
+
 if [ "$#" = 0 ]
 then
-  echo "Usage $0 router|pattern ... e.g:"
-  echo "  $0 routers/group.*"
-  echo "      generate images for all routers of the group"
-  echo "  $0 routers/group.mars routers/group.pluto"
-  echo "      generate images for selected routers"
+  usage
   exit 1
 fi
 

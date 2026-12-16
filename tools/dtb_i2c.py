@@ -10,9 +10,10 @@ Two modes:
 
 Supported kernels, of OpenWrt targets ath79, ramips and mediatek/filogic:
   - LZMA-compressed kernel with the device tree blob (DTB) appended at its end,
-    in a uImage (also gzip), with a TP-Link v1 header or with no header
-  - the same inside a loader (lzma-loader, OKLI)
-  - FIT image
+    in a uImage (LZMA, gzip or none, any magic number), with a TP-Link v1
+    header, or with no header (e.g. TP-Link v2, SEAMA)
+  - the same inside a loader (lzma-loader, OKLI, ELF loader of MikroTik)
+  - FIT image, or a standalone .dtb joined with the kernel later
 Other layouts are detected and refused.
 
 The kernel code itself is not touched, so the result is still the official

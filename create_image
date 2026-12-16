@@ -31,6 +31,17 @@
 
 ######################################################
 
+usage()
+{
+  cat <<'EOF'
+Usage: create_image <router>
+
+  create_image home.livingroom         - one router, routers/home.livingroom
+EOF
+}
+
+######################################################
+
 error()
 {
   echo "$(basename "$0"): error: $*" >&2
@@ -189,8 +200,7 @@ create_image()
 
 if [ "$#" != 1 ]
 then
-  echo "Usage $0 router e.g:"
-  echo "  $0 home.livingroom   - generate image for routers/home.livingroom"
+  usage
   exit 1
 fi
 

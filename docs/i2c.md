@@ -94,7 +94,7 @@ GPIO in the device tree, otherwise the image is built but the bus may not work.
 
 | Target | Kernel types |
 |---|---|
-| ath79 | uImage, TP-Link v1 header, OKLI and lzma-loader; NOR and NAND |
+| ath79 | uImage, TP-Link v1 header, OKLI, lzma-loader, ELF loader (MikroTik); NOR and NAND |
 | ramips (mt7620, mt76x8) | uImage, OKLI, lzma-loader, TP-Link v2, SEAMA |
 | mediatek/filogic | FIT image, `sysupgrade.itb` |
 
