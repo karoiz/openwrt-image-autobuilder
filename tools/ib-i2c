@@ -47,52 +47,48 @@ dtb_i2c()
 
 ######################################################
 
-# translate the I2C_* settings to options of dtb_i2c.py, set OPTS
+# translate the I2C_* settings to options of dtb_i2c.py, set OPTS;
+# dtb_i2c.py checks if they fit together
 set_options()
 {
   OPTS=()
-
-  if [ -n "$I2C_ENABLE" ] && [ -n "$I2C_GPIO" ]
-  then
-    error "set either I2C_GPIO or I2C_ENABLE, not both"
-  fi
-
-  if [ -z "$I2C_ENABLE" ] && [ -z "$I2C_GPIO" ]
-  then
-    error "neither I2C_GPIO nor I2C_ENABLE is set"
-  fi
-
-  if [ -n "$I2C_ENABLE" ] && [ "$I2C_JTAG_DISABLE" = 1 ]
-  then
-    error "I2C_JTAG_DISABLE works only with I2C_GPIO"
-  fi
 
   # existing controller
   if [ -n "$I2C_ENABLE" ]
   then
     OPTS+=(--enable "$I2C_ENABLE")
-    return 0
   fi
 
   # bit-banged bus on GPIOs
-  if [[ ! "$I2C_GPIO" =~ ^[0-9]+,[0-9]+$ ]]
+  if [ -n "$I2C_GPIO" ]
   then
-    error "I2C_GPIO must be \"SDA,SCL\", got \"$I2C_GPIO\""
+    if [[ ! "$I2C_GPIO" =~ ^[0-9]+,[0-9]+$ ]]
+    then
+      error "I2C_GPIO must be \"SDA,SCL\", got \"$I2C_GPIO\""
+    fi
+    OPTS+=(--sda "${I2C_GPIO%%,*}" --scl "${I2C_GPIO##*,}")
   fi
 
-  OPTS+=(--sda "${I2C_GPIO%%,*}")
-  OPTS+=(--scl "${I2C_GPIO##*,}")
-  OPTS+=(--delay "${I2C_DELAY:-5}")
+  if [ -n "$I2C_DELAY" ]
+  then
+    OPTS+=(--delay "$I2C_DELAY")
+  fi
 
   if [ -n "$I2C_GPIO_CONTROLLER" ]
   then
     OPTS+=(--gpio-controller "$I2C_GPIO_CONTROLLER")
   fi
 
-  if [ "$I2C_JTAG_DISABLE" = 1 ]
-  then
-    OPTS+=(--jtag-disable)
-  fi
+  case "$I2C_JTAG_DISABLE" in
+    ""|0)
+      ;;
+    1)
+      OPTS+=(--jtag-disable)
+      ;;
+    *)
+      error "I2C_JTAG_DISABLE must be 1 or 0, got \"$I2C_JTAG_DISABLE\""
+      ;;
+  esac
 }
 
 ######################################################

@@ -119,7 +119,7 @@ router.
 | `no pinmux_jtag_disable_pins` | JTAG cannot be turned off on this device, remove `I2C_JTAG_DISABLE` or use other pins |
 | `unknown kernel layout` and other errors about the kernel | the device is not supported |
 | `the new kernel is too big` | the new kernel must not be bigger than the original one on this device, and it is; not supported |
-| `WARNING: the kernel has grown` | on a device with NAND, check that the kernel still fits in its partition |
+| `warning: the kernel has grown` | on a device with NAND, check that the kernel still fits in its partition |
 | `has no I2C bus` | the change did not get into the image, the device is not supported |
 | `cannot check if ... has the I2C bus` | the image format is not supported |
 

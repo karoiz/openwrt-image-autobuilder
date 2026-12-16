@@ -79,10 +79,12 @@ def main():
     try:
         print(*find_image(sys.argv[1], sys.argv[2]))
         return 0
-    except (ImageError, OSError, ValueError, KeyError, IndexError) as e:
-        print(f"find_image: error: {e!r}" if isinstance(e, (KeyError, IndexError))
-              else f"find_image: error: {e}", file=sys.stderr)
-        return 1
+    except (ImageError, OSError, ValueError) as e:
+        error = e
+    except (KeyError, IndexError) as e:
+        error = f"unexpected content of profiles.json: {e!r}"
+    print(f"find_image: error: {error}", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

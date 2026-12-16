@@ -57,11 +57,11 @@ class FdtError(Exception):
 
 
 def info(message):
-    print(f"[dtb_i2c] {message}")
+    print(f"dtb_i2c: {message}")
 
 
 def warn(message):
-    print(f"[dtb_i2c] WARNING: {message}", file=sys.stderr)
+    print(f"dtb_i2c: warning: {message}", file=sys.stderr)
 
 
 # ---------------------------------------------------------------------------
@@ -431,10 +431,26 @@ def gpio_users(fdt, phandle):
                     i += 1
 
 
+def is_i2c_controller(node):
+    """True for a node named i2c@... or with an i2c compatible string."""
+    return node.name.split("@")[0] == "i2c" or b"i2c" in get_compatible(node)
+
+
 def i2c_controllers(fdt):
-    """Return a list of (path, node) named i2c@... or with an i2c compatible string."""
+    """Return a list of (path, node) of all I2C controllers."""
     return [(path, node) for path, node in fdt.root.walk()
-            if node.name.split("@")[0] == "i2c" or b"i2c" in get_compatible(node)]
+            if is_i2c_controller(node)]
+
+
+def set_prop(node, name, value, add=False):
+    """Set the value of a property; add it if add is True, else it must exist."""
+    for prop in node.props:
+        if prop[0] == name:
+            prop[1] = value
+            return
+    if not add:
+        raise FdtError(f"no property '{name}' in {node.name}")
+    node.props.append([name, value])
 
 
 # ---------------------------------------------------------------------------
@@ -450,19 +466,21 @@ def check_bus_options(args):
     """Check the options that choose the bus, before anything is modified."""
     if args.enable:
         if args.jtag_disable:
-            raise FdtError("use --jtag-disable only with --sda/--scl")
+            raise FdtError("--jtag-disable (I2C_JTAG_DISABLE) works only with "
+                           "--sda/--scl (I2C_GPIO)")
         if args.sda is not None or args.scl is not None:
-            raise FdtError("use either --enable or --sda/--scl, not both")
+            raise FdtError("use either --enable (I2C_ENABLE) or --sda/--scl "
+                           "(I2C_GPIO), not both")
         return
 
     if args.sda is None or args.scl is None:
-        raise FdtError("give --sda and --scl, or --enable NODE")
+        raise FdtError("give --sda and --scl (I2C_GPIO), or --enable (I2C_ENABLE)")
     if args.sda == args.scl:
         raise FdtError(f"SDA and SCL must be different GPIOs, both are {args.sda}")
     if args.sda < 0 or args.scl < 0:
         raise FdtError("GPIO numbers must not be negative")
     if args.delay < 0:
-        raise FdtError("--delay must not be negative")
+        raise FdtError("--delay (I2C_DELAY) must not be negative")
 
 
 def check_gpio_controller(path, gpio_node, pins):
@@ -581,22 +599,14 @@ def add_i2c_gpio(fdt, args):
     info(f"GPIO controller {path}, phandle 0x{phandle:x}")
 
 
-def set_status_okay(node):
-    """Set status = "okay", which enables the device."""
-    for prop in node.props:
-        if prop[0] == "status":
-            prop[1] = b"okay\0"
-            return
-    node.props.append(["status", b"okay\0"])
-
-
 def enable_i2c(fdt, selector):
     """Enable an I2C controller that the device tree already has."""
     path, node = find_node(fdt, selector)
-    if b"i2c" not in get_compatible(node) and not node.name.startswith("i2c"):
+    if not is_i2c_controller(node):
         raise FdtError(f"{path} does not look like an I2C controller")
     old_status = get_status(node)
-    set_status_okay(node)
+    # status = "okay" enables the device
+    set_prop(node, "status", b"okay\0", add=True)
     info(f"enabled {path} (status was '{old_status}')")
     return path
 
@@ -1103,14 +1113,6 @@ def check_fit_hashes(image, data):
             raise FdtError(f"wrong {node.name} of {image.name} in the FIT image")
 
 
-def set_prop(node, name, value):
-    for prop in node.props:
-        if prop[0] == name:
-            prop[1] = value
-            return
-    raise FdtError(f"no property '{name}' in {node.name}")
-
-
 def read_device_tree(path):
     """Read the device tree from any of the supported images."""
     data = read_file(path)
@@ -1341,7 +1343,7 @@ def main():
     except (FdtError, OSError, lzma.LZMAError, tarfile.TarError,
             zlib.error, EOFError,
             subprocess.CalledProcessError) as e:
-        print(f"[dtb_i2c] ERROR: {e}", file=sys.stderr)
+        print(f"dtb_i2c: error: {e}", file=sys.stderr)
         return 1
 
 
