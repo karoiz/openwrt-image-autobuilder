@@ -15,6 +15,14 @@
 #   <router>/files/           files copied to the root of the router's file
 #                             system (optional)
 #
+# Own packages, not available in the OpenWrt repositories (optional):
+#   packages/all/             packages without compiled code (scripts), for
+#                             every router
+#   packages/<arch>/          packages for one architecture, e.g. mips_24kc;
+#                             only the directory of the router's architecture
+#                             is used
+# They are offered to the ImageBuilder, PACKAGES chooses what is installed.
+#
 # Settings in routers/<router>/config, required:
 #   TARGET=ath79                    OpenWrt target
 #   SUBTARGET=generic               OpenWrt subtarget
@@ -123,6 +131,31 @@ prepare_imagebuilder()
 
 ######################################################
 
+# copy own packages to the packages/ directory of the ImageBuilder, which
+# makes a local repository of it
+copy_packages()
+{
+  ARCH=$(sed -n 's/^CONFIG_TARGET_ARCH_PACKAGES="\(.*\)"$/\1/p' .config)
+  if [ -z "$ARCH" ]
+  then
+    error "cannot read CONFIG_TARGET_ARCH_PACKAGES from the ImageBuilder's .config"
+  fi
+
+  for SUBDIR in all "$ARCH"
+  do
+    for FILE in "$DIR/packages/$SUBDIR"/*.apk "$DIR/packages/$SUBDIR"/*.ipk
+    do
+      if [ -f "$FILE" ]
+      then
+        echo "own package: packages/$SUBDIR/$(basename "$FILE")"
+        cp "$FILE" packages/
+      fi
+    done
+  done
+}
+
+######################################################
+
 # add an I2C bus to the device tree of the kernel
 patch_i2c()
 {
@@ -176,6 +209,11 @@ create_image()
   rm -f "$IMAGEDIR/$ROUTER-$RELEASE".*
 
   prepare_imagebuilder
+
+  if [ -d "$DIR/packages" ]
+  then
+    copy_packages
+  fi
 
   if i2c_enabled
   then

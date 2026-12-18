@@ -140,6 +140,45 @@ The settings of a router take precedence over `common.conf`.
 A router can skip a package from `PACKAGES_BASE`, e.g. `PACKAGES="-iperf3"`. This
 helps when the image is too big for a small flash.
 
+## Own packages
+
+Packages that are not in the OpenWrt repositories, e.g. your own programs, go to
+`packages/`, common for all routers:
+
+```
+packages/
+  all/                  packages without compiled code (shell, Lua, ucode scripts)
+  mips_24kc/            e.g. ath79
+  mipsel_24kc/          e.g. ramips mt7620, mt76x8
+  aarch64_cortex-a53/   e.g. mediatek/filogic
+```
+
+A package with compiled code works only on one architecture, so it goes to the
+directory of that architecture. A router uses `all/` and the directory of its
+own architecture. The architecture of a router is shown by
+`cat /etc/apk/arch` on the router, or by `CONFIG_TARGET_ARCH_PACKAGES` in the
+`.config` of the ImageBuilder.
+
+The packages are only offered to the ImageBuilder. A package is installed when it
+is in `PACKAGES` or `PACKAGES_BASE`, e.g.:
+
+```sh
+PACKAGES="luci light-tracking"
+```
+
+Things to keep in mind:
+
+- **Same name as an official package:** the package with the higher version is
+  installed, so your package can replace the official one, or the other way round.
+- **Same package twice,** e.g. two versions in one directory, or the same name in
+  `all/` and in an architecture directory: the higher version is installed. Keep
+  only one version.
+- **Dependencies:** a compiled package depends on libraries of the release it was
+  built for, and a kernel module (`kmod-...`) on the exact kernel version. If
+  they do not match, the ImageBuilder stops with an error.
+
+`packages/` is in `.gitignore`.
+
 ## Building for several routers
 
 Give the routers of one group a common beginning of the name, e.g.
@@ -215,6 +254,7 @@ well.
 | `common-example.conf` | example of `common.conf` |
 | `routers/<router>/` | settings and files of a router |
 | `routers/example-router/` | example of the settings and files of a router |
+| `packages/` | own packages, see [Own packages](#own-packages) |
 | `work/` | downloaded ImageBuilders |
 | `image/` | created images |
 

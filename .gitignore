@@ -1,6 +1,7 @@
 /work/
 /image/
 /common.conf
+/packages/
 
 # own routers, only the example is in the repository
 /routers/*
